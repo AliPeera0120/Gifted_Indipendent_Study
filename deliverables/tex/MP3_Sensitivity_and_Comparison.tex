@@ -1,0 +1,317 @@
+\documentclass[11pt]{article}
+\usepackage{tgstyle}
+\fancyhead[L]{\small\color{softgray} Modeling Tumor Growth}
+\fancyhead[R]{\small\color{softgray} Marking Period 3 --- Sensitivity \& Comparison}
+
+\begin{document}
+
+\tgheader{Sensitivity Analysis and Model Comparison}
+{Marking Period 3 --- Quantitative Evaluation (Paper Draft)}
+{Calibration, information-criterion ranking, and local + global sensitivity}
+
+\begin{abstract}
+\noindent
+This third-quarter report --- also the working draft of the final paper ---
+turns the qualitative observations of MP2 into quantitative claims. I calibrate
+all five growth models to the two experimental tumor lines by nonlinear least
+squares and rank them with corrected Akaike weights. The Gompertz model is the
+single best-supported description of the breast line (Akaike weight $0.88$) and
+is statistically tied with the more complex von Bertalanffy model on the lung
+line while using one fewer parameter, so it is preferred on parsimony. I then
+quantify how the Gompertz output depends on its parameters using three methods:
+normalised local sensitivities, one-at-a-time sweeps, and variance-based
+(Sobol) global sensitivity. All three agree that the tumor burden is governed
+chiefly by the growth parameter $a$ and the deceleration parameter $\beta$, with
+a large interaction between them, while the initial volume $V_0$ is nearly
+irrelevant. I close with a candid assessment of where the Gompertz model
+succeeds and where it fails.
+\end{abstract}
+
+\section{Aims}
+Marking Period 2 suggested, informally, that Gompertz outcomes are hyper-sensitive
+to $\beta$ and that the model fits tumor data well. This quarter I make both
+claims quantitative and I stress-test the Gompertz model against its four
+competitors. Three questions organise the work: (1) \emph{How well does each
+model fit real tumor data, once we penalise complexity?} (2) \emph{Which
+parameters actually control the model output?} (3) \emph{What are the honest
+limitations of the Gompertz model?}
+
+\section{Methods}
+\subsection{Calibration}
+Each model is fitted to the per-day population-mean volume of a dataset by
+nonlinear least squares. Because tumor volumes span orders of magnitude, I
+minimise residuals of $\ln V$ (the natural scale for the multiplicative
+measurement error reported for these data) using the Trust-Region-Reflective
+algorithm in \texttt{SciPy}'s \texttt{curve\_fit}, with the initial volume fixed
+at $V_0=1\mm$ as in \cite{benzekry2014}.
+
+\subsection{Model ranking by information criteria}
+A model with more parameters can always fit better, so raw error is not a fair
+basis for comparison. I use the small-sample corrected Akaike Information
+Criterion \cite{burnham2002},
+\begin{equation}
+\mathrm{AICc}=n\ln\!\frac{\mathrm{RSS}}{n}+2k+\frac{2k(k+1)}{n-k-1},
+\end{equation}
+where $n$ is the number of observations, $k$ the number of free parameters, and
+RSS the residual sum of squares. Differences $\Delta_i=\mathrm{AICc}_i-\min_j
+\mathrm{AICc}_j$ are converted to \emph{Akaike weights}
+$w_i=\ee^{-\Delta_i/2}\big/\sum_j\ee^{-\Delta_j/2}$, interpretable as the
+probability that model $i$ is the best of the set. A rule of thumb is that
+$\Delta<2$ indicates models with essentially equal support.
+
+\subsection{Sensitivity analysis}
+I quantify how the Gompertz volume responds to its parameters $p\in\{V_0,a,
+\beta\}$ three ways. \textbf{Local normalised sensitivity} measures the
+elasticity $S_p(t)=\partial\ln V/\partial\ln p$ by central finite differences.
+\textbf{One-at-a-time (OAT)} sweeps vary each parameter across a range while the
+others are held at baseline. \textbf{Global (Sobol) sensitivity}
+\cite{sobol2001,saltelli2010} decomposes the variance of a scalar output over
+the \emph{joint} parameter distribution into first-order indices $S_1$ (the
+fraction of output variance attributable to a parameter alone) and total-order
+indices $S_T$ (including all its interactions). I implemented the Saltelli
+sampling scheme with the Jansen total-order estimator from scratch in
+\texttt{sensitivity.py}; the additive-model unit test recovers the analytic
+indices to within Monte-Carlo error.
+
+\begin{notebox}[A note on honesty of the comparison]
+The datasets are reconstructed from \emph{Gompertz} parameter estimates
+(MP1, \S5), so it is expected --- almost tautological --- that the Gompertz
+model fits them well. The model-comparison exercise therefore serves three
+legitimate purposes rather than ``proving'' Gompertz is universally best: it
+(i) \emph{validates} that the calibration machinery recovers the generating
+parameters, (ii) reveals \emph{which} competing models can mimic Gompertzian
+data and which cannot, and (iii) lets me compare my ranking against the ranking
+Benzekry et al.\ obtained on the genuine raw measurements. Where I state that
+Gompertz ``wins,'' this caveat is implied.
+\end{notebox}
+
+\section{Results}
+\subsection{Model fits and ranking}
+Figure~\ref{fig:fits} overlays every fitted model on both datasets, and
+Table~\ref{tab:aic} gives the corrected-AIC ranking. Across both lines the
+Gompertz model is either the single best-supported model or statistically tied
+with the best. On the \emph{breast} line it is the outright winner (Akaike
+weight $w=0.88$); on the \emph{lung} line the three-parameter von Bertalanffy
+model attains the lowest AICc, but by only $\Delta=1.0$ over Gompertz --- inside
+the $\Delta<2$ band of statistical equivalence --- while spending an extra
+parameter. The exponential and logistic models are decisively rejected on both.
+Critically, the calibration \emph{recovers the generating parameters}: the
+fitted Gompertz values ($a=0.72\perday,\ \beta=0.077\perday$ for LLC;
+$a=0.57\perday,\ \beta=0.074\perday$ for breast) closely match the published
+medians used to build the data ($0.743/0.079$ and $0.56/0.072$), validating the
+pipeline.
+
+\begin{figure}[h]
+\centering
+\begin{subfigure}{\textwidth}\centering
+\includegraphics[width=\textwidth]{mp3_fits_LLC_lung.png}
+\caption{Lewis lung carcinoma.}
+\end{subfigure}\\[0.4em]
+\begin{subfigure}{\textwidth}\centering
+\includegraphics[width=\textwidth]{mp3_fits_breast_LM2.png}
+\caption{LM2-4 breast xenograft.}
+\end{subfigure}
+\caption{All five models fitted to each dataset (linear and log scales). The
+saturating models (Gompertz, von Bertalanffy) track the data across the whole
+range; the exponential diverges and the logistic saturates too abruptly.}
+\label{fig:fits}
+\end{figure}
+
+\begin{table}[h]
+\centering
+\caption{Model ranking by corrected AIC. $k$ = free parameters (with $V_0$
+fixed), RMSE on the data scale (mm$^3$), $\Delta$AICc relative to the best
+model, and Akaike weight $w$. Models are listed best-first.}
+\label{tab:aic}
+\begin{minipage}{0.49\textwidth}\centering
+{\small\textbf{Lewis lung carcinoma}}\\[2pt]
+\begin{tabular}{@{}lrrrr@{}}
+\toprule
+Model & $k$ & RMSE & $\Delta$AICc & $w$ \\
+\midrule
+Von Bertalanffy & 3 & 4.4 & 0.0 & 0.625 \\
+Gompertz & 2 & 4.9 & 1.0 & \textbf{0.375} \\
+Power law & 2 & 70.2 & 96.9 & $\sim\!0$ \\
+Logistic & 2 & 219.6 & 138.0 & $\sim\!0$ \\
+Exponential & 1 & 1523.2 & 205.1 & $\sim\!0$ \\
+\bottomrule
+\end{tabular}
+\end{minipage}\hfill
+\begin{minipage}{0.49\textwidth}\centering
+{\small\textbf{LM2-4 breast}}\\[2pt]
+\begin{tabular}{@{}lrrrr@{}}
+\toprule
+Model & $k$ & RMSE & $\Delta$AICc & $w$ \\
+\midrule
+Gompertz & 2 & 3.1 & 0.0 & \textbf{0.880} \\
+Von Bertalanffy & 3 & 3.1 & 4.0 & 0.120 \\
+Power law & 2 & 49.2 & 61.1 & $\sim\!0$ \\
+Logistic & 2 & 125.3 & 81.7 & $\sim\!0$ \\
+Exponential & 1 & 1667.0 & 135.6 & $\sim\!0$ \\
+\bottomrule
+\end{tabular}
+\end{minipage}
+\end{table}
+
+Where the more flexible von Bertalanffy model does edge ahead --- on the lung
+line --- it does so by a negligible $\Delta=1.0$ while spending an extra
+parameter. By the parsimony principle that AICc is designed to enforce, the
+two-parameter Gompertz model is the better choice there too. This mirrors the
+real-data finding of Benzekry et al.\
+\cite{benzekry2014}, who concluded that the most flexible models achieve the
+lowest error but that the parsimonious Gompertz and power-law models are
+preferred once complexity is penalised.
+
+\subsection{Residual structure}
+The Akaike ranking is corroborated by the residuals (Figure~\ref{fig:resid}).
+The Gompertz and von Bertalanffy residuals are small and lack obvious time
+structure, whereas the exponential model shows the tell-tale sign of a
+mis-specified model --- large, systematically signed residuals that grow with
+time.
+
+\begin{figure}[h]
+\centering
+\begin{subfigure}{0.49\textwidth}\centering
+\includegraphics[width=\textwidth]{mp3_residuals_LLC_lung.png}
+\caption{Lewis lung.}
+\end{subfigure}\hfill
+\begin{subfigure}{0.49\textwidth}\centering
+\includegraphics[width=\textwidth]{mp3_residuals_breast_LM2.png}
+\caption{Breast.}
+\end{subfigure}
+\caption{Relative residuals. Saturating models hug zero; the exponential model's
+residuals diverge, confirming structural mis-specification.}
+\label{fig:resid}
+\end{figure}
+
+\subsection{Local sensitivity}
+Figure~\ref{fig:local} shows the normalised local sensitivities of Gompertz
+volume through time. Two features stand out. First, the sensitivity to $a$
+\emph{grows} through time (it equals $\ln V(t)$ analytically) --- a $1\%$
+increase in $a$ raises the day-20 volume by about $7.5\%$. Second, the
+sensitivity to $\beta$ is \emph{negative} and grows in magnitude: faster decay
+means a smaller tumor. The sensitivity to $V_0$ is a flat $+1$ early and decays,
+reflecting that the tumor ``forgets'' its exact starting size as it approaches
+its carrying capacity.
+
+\begin{figure}[h]
+\centering
+\includegraphics[width=0.8\textwidth]{mp3_local_sensitivity.png}
+\caption{Normalised local sensitivities $S_p=\partial\ln V/\partial\ln p$ of the
+Gompertz model (LLC parameters). At day 20, $S_a\approx+7.5$, $S_\beta\approx
+-4.4$, $S_{V_0}\!\to$ small.}
+\label{fig:local}
+\end{figure}
+
+Figure~\ref{fig:oat} confirms this with one-at-a-time sweeps: both the day-25
+volume and the time to reach $500\mm$ respond steeply and monotonically to $a$
+and $\beta$ (in opposite directions), while remaining almost flat in $V_0$.
+
+\begin{figure}[h]
+\centering
+\includegraphics[width=\textwidth]{mp3_oat.png}
+\caption{One-at-a-time sweeps. Left: final volume; right: time to $500\mm$. Both
+outputs are highly responsive to $a$ (orange axis) and $\beta$ (blue axis).}
+\label{fig:oat}
+\end{figure}
+
+\subsection{Global (Sobol) sensitivity}
+Local methods only probe one point in parameter space. The variance-based Sobol
+analysis (Figure~\ref{fig:sobol}, Table~\ref{tab:sobol}) confirms the picture
+globally: over a $\pm30\%$ box around the LLC parameters, the growth parameter
+$a$ explains the largest share of day-20 variance, followed by $\beta$, with
+$V_0$ nearly negligible.
+
+\begin{table}[h]
+\centering
+\caption{Sobol indices for day-20 volume over a $\pm30\%$ parameter box
+($40{,}960$ model evaluations). $S_1$ = first-order (main) effect; $S_T$ =
+total effect including interactions.}
+\label{tab:sobol}
+\begin{tabular}{@{}lrr@{}}
+\toprule
+Parameter & $S_1$ & $S_T$ \\
+\midrule
+$a$ (initial rate) & 0.36 & 0.77 \\
+$\beta$ (rate decay) & 0.20 & 0.61 \\
+$V_0$ (initial volume) & 0.03 & 0.10 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\begin{figure}[h]
+\centering
+\includegraphics[width=0.72\textwidth]{mp3_sobol.png}
+\caption{First-order ($S_1$) and total-order ($S_T$) Sobol indices for day-20
+volume. The large gap between $S_T$ and $S_1$ for $a$ and $\beta$ signals a
+strong \emph{interaction} between them.}
+\label{fig:sobol}
+\end{figure}
+
+The most important result is the \emph{gap} between the total and first-order
+indices: the first-order indices sum to only $\approx0.59$, so roughly $40\%$ of
+the output variance comes from parameter \emph{interactions} --- overwhelmingly
+the $a$--$\beta$ interaction. This is exactly what the structure of the model
+predicts, because the carrying capacity $K=V_0\ee^{a/\beta}$ couples $a$ and
+$\beta$ multiplicatively. It also has a practical consequence: $a$ and $\beta$
+cannot be estimated independently from data that do not reach the plateau, an
+identifiability problem I return to below.
+
+\section{Strengths and weaknesses of the Gompertz model}
+\subsection{Strengths}
+\begin{keybox}[Why the Gompertz model earns its place]
+\begin{enumerate}[leftmargin=1.4em,itemsep=2pt]
+\item \textbf{Parsimony with accuracy.} Two parameters reproduce the full
+decelerating growth curve, winning or tying the AICc comparison against models
+with more parameters.
+\item \textbf{Biological interpretability.} The single equation
+$\dot V=rV\ln(K/V)$ encodes the observed fact that specific growth rate falls
+linearly in $\ln V$, and its parameters map onto meaningful quantities (initial
+rate, deceleration, plateau).
+\item \textbf{Analytic tractability.} A closed-form solution, an explicit
+carrying capacity, and an invertible time-to-volume relation make it easy to
+analyse and fast to fit.
+\item \textbf{Empirical track record.} It has described tumors across species
+and sites for sixty years \cite{laird1964,norton1988,benzekry2014}.
+\end{enumerate}
+\end{keybox}
+
+\subsection{Weaknesses}
+\begin{enumerate}[leftmargin=1.4em,itemsep=3pt]
+\item \textbf{Phenomenological, not mechanistic.} The model fits the shape of
+the curve but contains no explicit biology --- no vasculature, hypoxia, cell
+cycle, or immune response. It cannot, on its own, explain \emph{why} $r$ or $K$
+take the values they do.
+\item \textbf{Parameter identifiability.} Because outcomes depend on $a$ and
+$\beta$ mainly through their ratio (the strong Sobol interaction above), early
+data that never approach the plateau constrain the ratio far better than the
+individual parameters; the carrying capacity is then poorly determined. Benzekry
+et al.\ report exactly this difficulty for the flexible models on their real
+data.
+\item \textbf{A questionable small-tumor limit.} As $V\to0$ the specific growth
+rate $r\ln(K/V)\to\infty$, so a single cell would divide infinitely fast --- a
+non-physical artefact that matters when modelling growth from very small
+volumes.
+\item \textbf{Deterministic and non-spatial.} The model gives one smooth curve
+with no account of stochastic fluctuations or of the tumor's spatial and
+micro-environmental heterogeneity.
+\item \textbf{Description $\ne$ prediction.} A good fit to observed data does not
+guarantee good forecasting; Benzekry et al.\ found the best-fitting models were
+often \emph{not} the best predictors, a distinction the final paper will discuss.
+\end{enumerate}
+
+\section{Draft conclusions}
+Across two tumor lines, three sensitivity methods, and a penalised model
+comparison, the Gompertz model emerges as the best parsimonious description of
+decelerating tumor growth, its output is governed by the coupled pair
+$(a,\beta)$ with the initial volume nearly irrelevant, and its principal
+weaknesses are its phenomenological nature and the near-degeneracy of its
+parameters when the plateau is unobserved. Marking Period 4 will polish these
+results into the final paper and communicate them in a poster and presentation,
+and will reflect explicitly on what value such models bring to the biomedical
+field.
+
+\bibliographystyle{plain}
+\bibliography{references}
+
+\end{document}

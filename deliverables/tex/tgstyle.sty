@@ -1,0 +1,77 @@
+% tgstyle.sty -- shared style for the Tumor-Growth-Modeling deliverables.
+\ProvidesPackage{tgstyle}
+
+\usepackage[T1]{fontenc}
+\usepackage[utf8]{inputenc}
+\usepackage{lmodern}
+\usepackage[margin=1in]{geometry}
+\usepackage{amsmath,amssymb,amsthm}
+\usepackage{graphicx}
+\usepackage{booktabs}
+\usepackage{caption}
+\usepackage{subcaption}
+\usepackage{microtype}
+\usepackage{xcolor}
+\usepackage{enumitem}
+\usepackage{fancyhdr}
+\usepackage{titlesec}
+\usepackage[hidelinks,colorlinks=true,linkcolor=accent,citecolor=accent,urlcolor=accent]{hyperref}
+
+\graphicspath{{figures/}{../figures/}{../../figures/}}
+
+% Palette (matches the Python Okabe-Ito figure palette).
+\definecolor{accent}{HTML}{D55E00}
+\definecolor{accent2}{HTML}{0072B2}
+\definecolor{inkgray}{HTML}{333333}
+\definecolor{softgray}{HTML}{6b6b6b}
+\definecolor{rulegray}{HTML}{cccccc}
+
+% Section styling.
+\titleformat{\section}{\Large\bfseries\color{accent}}{\thesection}{0.6em}{}
+\titleformat{\subsection}{\large\bfseries\color{inkgray}}{\thesubsection}{0.6em}{}
+\titleformat{\subsubsection}{\normalsize\bfseries\color{softgray}}{\thesubsubsection}{0.6em}{}
+
+% Headers/footers.
+\pagestyle{fancy}
+\fancyhf{}
+\renewcommand{\headrulewidth}{0.3pt}
+\renewcommand{\footrulewidth}{0pt}
+\fancyfoot[C]{\small\thepage}
+
+% A tidy boxed "key result" callout.
+\usepackage[most]{tcolorbox}
+\newtcolorbox{keybox}[1][]{
+  colback=accent!5, colframe=accent!70!black, boxrule=0.6pt,
+  arc=2pt, left=8pt, right=8pt, top=6pt, bottom=6pt,
+  fonttitle=\bfseries, title={#1}}
+
+\newtcolorbox{notebox}[1][]{
+  colback=accent2!5, colframe=accent2!60!black, boxrule=0.6pt,
+  arc=2pt, left=8pt, right=8pt, top=6pt, bottom=6pt,
+  fonttitle=\bfseries, title={#1}}
+
+% Convenience macros.
+\newcommand{\dd}[2]{\frac{d#1}{d#2}}
+\newcommand{\ee}{\mathrm{e}}
+\newcommand{\Vt}{V(t)}
+\newcommand{\mm}{\,\text{mm}^3}
+\newcommand{\perday}{\,\text{day}^{-1}}
+
+\theoremstyle{definition}
+\newtheorem{model}{Model}
+
+\captionsetup{font=small,labelfont={bf,color=accent}}
+
+% Title block used by all deliverables.
+\newcommand{\tgheader}[3]{%
+  \begin{center}
+    {\LARGE\bfseries\color{inkgray} #1}\\[0.4em]
+    {\large\color{accent} #2}\\[0.6em]
+    {\normalsize Alijawad Peera \quad\textbullet\quad Gifted Independent Study,
+     2025--2026}\\[0.2em]
+    {\small\color{softgray} #3}
+  \end{center}
+  \vspace{0.4em}
+  {\color{rulegray}\hrule height 1pt}
+  \vspace{1.2em}
+}

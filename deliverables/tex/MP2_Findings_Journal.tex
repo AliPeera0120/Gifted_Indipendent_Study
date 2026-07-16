@@ -1,0 +1,201 @@
+\documentclass[11pt]{article}
+\usepackage{tgstyle}
+\fancyhead[L]{\small\color{softgray} Modeling Tumor Growth}
+\fancyhead[R]{\small\color{softgray} Marking Period 2 --- Findings Journal}
+
+% Journal entry heading helper.
+\newcommand{\entry}[2]{%
+  \vspace{0.6em}
+  \noindent{\color{accent2}\rule{3pt}{14pt}}\;
+  {\large\bfseries #1}\hfill{\small\color{softgray} #2}\\[-0.2em]
+  {\color{rulegray}\hrule height 0.5pt}
+  \vspace{0.6em}
+}
+
+\begin{document}
+
+\tgheader{Simulations and Treatment: A Findings Journal}
+{Marking Period 2 --- Parameter Studies and Therapy Dynamics}
+{Dated laboratory-notebook entries from the second quarter}
+
+\noindent
+\textit{This document is a running journal of the second quarter. Each entry
+records a question, the simulation I ran with the \texttt{tumorgrowth} toolkit,
+and what I observed. All figures are reproduced by
+\texttt{scripts/mp2\_treatment\_and\_parameters.py}. Throughout, the baseline
+tumor is the Gompertz fit to the Lewis lung carcinoma line
+($a=0.743\perday$, $\beta=0.0792\perday$, $V_0=1\mm$), for which the equivalent
+carrying capacity is $K=V_0\ee^{a/\beta}\approx 1.2\times10^4\mm$.}
+
+\vspace{1em}
+
+% ---------------------------------------------------------------------------
+\entry{Entry 1 --- Mapping the parameter plane}{early November}
+
+\textbf{Question.} In Marking Period 1 I varied one Gompertz parameter at a
+time. This week I asked how the tumor burden depends on \emph{both} parameters
+together. Two summary outputs interest a clinician: the plateau volume
+$K=V_0\ee^{a/\beta}$ (how large the tumor can ultimately become) and the time to
+reach a fixed detectable/lethal burden (here $500\mm$).
+
+\textbf{Simulation.} I swept $a\in[0.4,1.1]\perday$ and
+$\beta\in[0.03,0.15]\perday$ on a $60\times60$ grid, computing $K$ analytically
+and inverting the Gompertz solution for the time-to-threshold,
+\begin{equation}
+t_{500}=-\frac{1}{\beta}\ln\!\left[1-\frac{\beta}{a}\ln\frac{500}{V_0}\right],
+\end{equation}
+which returns $\infty$ whenever $500\ge K$ (the threshold is unreachable).
+
+\begin{figure}[h]
+\centering
+\includegraphics[width=\textwidth]{mp2_parameter_map.png}
+\caption{Left: $\log_{10}K$ over the $(a,\beta)$ plane --- the plateau volume is
+exquisitely sensitive to the ratio $a/\beta$, spanning many orders of magnitude.
+Right: days to reach $500\mm$; white regions are parameter combinations whose
+plateau never reaches $500\mm$. The white dot marks the LLC baseline.}
+\label{fig:map}
+\end{figure}
+
+\textbf{Observation.} The carrying capacity depends on $a$ and $\beta$ only
+through their ratio, and because that ratio sits inside an exponential, $K$
+varies over \emph{several orders of magnitude} across a modest parameter box
+(Figure~\ref{fig:map}, left). This is my first warning that the Gompertz model
+is far more sensitive to $\beta$ (which sits in the denominator) than to $a$ ---
+a hypothesis I will test quantitatively in MP3. The time-to-threshold map shows
+a sharp frontier: near it, tiny parameter changes flip a tumor from
+``never reaches $500\mm$'' to ``reaches it in days.''
+
+% ---------------------------------------------------------------------------
+\entry{Entry 2 --- Adding a drug: two kill hypotheses}{late November}
+
+\textbf{Question.} How should chemotherapy enter the growth equation? The
+pharmacology literature offers two classical hypotheses, and they disagree about
+large tumors.
+
+\textbf{Model.} I represent drug concentration with one-compartment bolus
+pharmacokinetics: each dose $D_i$ given at time $t_i$ contributes
+$D_i\ee^{-k_e(t-t_i)}$, so $C(t)=\sum_i D_i\ee^{-k_e(t-t_i)}$ for $t\ge t_i$.
+The two hypotheses append different kill terms to Gompertz growth:
+\begin{align}
+\text{Log-kill (Skipper):}\quad
+&\dd{V}{t}=rV\ln(K/V)-k\,C(t)\,V, \label{eq:logkill}\\[2pt]
+\text{Norton--Simon:}\quad
+&\dd{V}{t}=rV\ln(K/V)-k\,C(t)\,\big[rV\ln(K/V)\big]. \label{eq:ns}
+\end{align}
+The log-kill hypothesis \cite{skipper1964} says a given exposure kills a fixed
+\emph{fraction} of cells regardless of tumor size. The Norton--Simon hypothesis
+\cite{nortonsimon1977} says the kill rate is proportional to the tumor's
+\emph{unperturbed growth rate}, so slow-growing (large, near-plateau) tumors are
+intrinsically harder to kill.
+
+\begin{figure}[h]
+\centering
+\includegraphics[width=0.88\textwidth]{mp2_chemo_hypotheses.png}
+\caption{Gompertz growth under seven doses given every five days from day 20
+(bottom: drug concentration). Under log-kill the tumor is knocked down at each
+dose but rebounds; under Norton--Simon, with the kill tied to a growth rate that
+is now small near plateau, control is different in character.}
+\label{fig:chemo}
+\end{figure}
+
+\textbf{Observation.} Both models produce the expected saw-tooth of
+kill-and-regrowth (Figure~\ref{fig:chemo}). The crucial qualitative difference:
+under Norton--Simon the drug's effectiveness \emph{fades as the tumor approaches
+its plateau}, because the kill term is proportional to $\ln(K/V)$, which
+vanishes at $V=K$. This is the mathematical statement of a real clinical
+observation --- bulky, slowly growing disease responds poorly --- and it is the
+original motivation for \emph{dose-dense} scheduling, which I test next.
+
+% ---------------------------------------------------------------------------
+\entry{Entry 3 --- Dose intensity and scheduling}{December}
+
+\textbf{Question.} If I hold the \emph{total} dose fixed, does it matter whether
+I give it in a few large pulses or many small ones?
+
+\textbf{Simulation.} I fixed the cumulative dose at $8$ units and delivered it
+under three log-kill schedules --- dense (every 3 days), standard (every 5),
+and spread (every 8) --- recording the tumor nadir (minimum volume reached).
+
+\begin{figure}[h]
+\centering
+\includegraphics[width=0.86\textwidth]{mp2_dose_intensity.png}
+\caption{The same cumulative dose delivered at three intensities. Denser
+scheduling reaches a deeper nadir and delays regrowth, even though the total
+drug is identical.}
+\label{fig:dose}
+\end{figure}
+
+\textbf{Observation.} Schedule matters (Figure~\ref{fig:dose}). Concentrating
+the same total dose into a shorter, denser course drives the tumor to a lower
+nadir and postpones regrowth, because it out-races the tumor's own doubling
+between cycles. This reproduces, in a minimal model, the rationale for
+dose-dense chemotherapy regimens. It also exposes the model's limits: with no
+pharmacokinetic ceiling or toxicity term, the model would happily recommend
+arbitrarily dense scheduling --- a reminder (noted for the MP3 critique) that
+descriptive growth models must be coupled to toxicity constraints before they
+can inform real dosing.
+
+% ---------------------------------------------------------------------------
+\entry{Entry 4 --- Radiotherapy and the linear-quadratic model}{January}
+
+\textbf{Question.} Radiation acts differently from a drug: it is delivered in
+discrete daily ``fractions,'' and its cell-kill is captured by the
+\emph{linear-quadratic} (LQ) model. How does fractionation change the outcome?
+
+\textbf{Model.} A single fraction of dose $d$ (Gy) multiplies the surviving
+volume by the LQ survival fraction
+\begin{equation}
+\mathrm{SF}(d)=\exp\!\big[-(\alpha d+\beta_{\mathrm{LQ}} d^{2})\big],
+\end{equation}
+with the tumor regrowing along the Gompertz law between fractions
+\cite{hall2018}. I used $\alpha=0.30~\mathrm{Gy}^{-1}$,
+$\beta_{\mathrm{LQ}}=0.03~\mathrm{Gy}^{-2}$ (ratio $\alpha/\beta_{\mathrm{LQ}}=10$
+Gy, typical of tumors), and compared three schedules, scoring each by its
+biologically effective dose
+$\mathrm{BED}=nd\,(1+d/(\alpha/\beta_{\mathrm{LQ}}))$.
+
+\begin{figure}[h]
+\centering
+\includegraphics[width=0.86\textwidth]{mp2_radiotherapy.png}
+\caption{Fractionated radiotherapy under the LQ model. Each fraction produces a
+step-down in volume; the tumor regrows (Gompertz) between fractions. Larger
+fractions (4~Gy) achieve more kill per fraction and a higher BED than 2~Gy
+fractions.}
+\label{fig:rad}
+\end{figure}
+
+\textbf{Observation.} The quadratic term makes large fractions
+disproportionately lethal per gray: five $4$-Gy fractions
+($\mathrm{BED}=28$) drive the tumor far lower than five $2$-Gy fractions
+($\mathrm{BED}=12$), while ten $2$-Gy fractions ($\mathrm{BED}=24$) split the
+difference (Figure~\ref{fig:rad}). Coupling a cell-kill model to the Gompertz
+regrowth law reproduces the central trade-off of clinical radiotherapy ---
+fewer, larger fractions kill more tumor but (in a fuller model) also more normal
+tissue.
+
+% ---------------------------------------------------------------------------
+\section*{Summary of the quarter's observations}
+\addcontentsline{toc}{section}{Summary}
+\begin{keybox}[What MP2 established]
+\begin{enumerate}[leftmargin=1.4em,itemsep=2pt]
+\item Gompertz tumor burden is controlled by the ratio $a/\beta$ through an
+exponential, so outcomes are hyper-sensitive to $\beta$ --- motivating the
+formal sensitivity analysis of MP3.
+\item Two standard chemotherapy hypotheses (log-kill, Norton--Simon) can be
+layered on the Gompertz law; they diverge for large tumors, where Norton--Simon
+predicts fading efficacy.
+\item At fixed total dose, \emph{denser} scheduling yields a deeper nadir ---
+the dose-dense rationale --- but the un-constrained model over-recommends it.
+\item The linear-quadratic radiotherapy model, combined with Gompertz regrowth,
+reproduces the fraction-size/BED trade-off central to clinical radiation.
+\end{enumerate}
+\end{keybox}
+
+\noindent Next quarter (MP3) I will make the sensitivity claims quantitative,
+fit all five models to the data, and critically compare the Gompertz model
+against its competitors.
+
+\bibliographystyle{plain}
+\bibliography{references}
+
+\end{document}

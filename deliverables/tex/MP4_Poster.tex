@@ -1,0 +1,187 @@
+\documentclass[25pt, a0paper, landscape, margin=10mm, innermargin=15mm,
+               blockverticalspace=12mm, colspace=15mm, subcolspace=8mm]{tikzposter}
+
+\usepackage{amsmath,amssymb}
+\usepackage{graphicx}
+\usepackage{booktabs}
+\graphicspath{{figures/}{../figures/}{../../figures/}}
+
+\definecolor{tgorange}{HTML}{D55E00}
+\definecolor{tgblue}{HTML}{0072B2}
+\definecolor{tgink}{HTML}{2b2b2b}
+
+\definecolorstyle{TGColor}{
+  \definecolor{colorOne}{HTML}{D55E00}
+  \definecolor{colorTwo}{HTML}{0072B2}
+  \definecolor{colorThree}{HTML}{2b2b2b}
+}{
+  \colorlet{backgroundcolor}{white}
+  \colorlet{framecolor}{colorThree}
+  \colorlet{titlebgcolor}{white}
+  \colorlet{titlefgcolor}{colorThree}
+  \colorlet{blocktitlebgcolor}{colorOne}
+  \colorlet{blocktitlefgcolor}{white}
+  \colorlet{blockbodybgcolor}{white}
+  \colorlet{blockbodyfgcolor}{colorThree}
+  \colorlet{innerblocktitlebgcolor}{white}
+  \colorlet{innerblocktitlefgcolor}{colorOne}
+  \colorlet{notebgcolor}{colorTwo!12}
+  \colorlet{notefgcolor}{colorThree}
+  \colorlet{noteframecolor}{colorTwo}
+}
+
+\usetheme{Default}
+\usecolorstyle{TGColor}
+\usebackgroundstyle{Empty}
+\useblockstyle{Default}
+\usetitlestyle{Empty}
+
+\title{\parbox{\linewidth}{\centering Modeling Tumor Growth with the Gompertz Model}}
+\author{Alijawad Peera}
+\institute{Gifted Independent Study, 2025--2026}
+
+\begin{document}
+
+\maketitle[titletextscale=0.9]
+
+\begin{columns}
+
+% ============================ COLUMN 1 ============================
+\column{0.34}
+
+\block{Motivation}{
+Solid tumors grow \textbf{sub-exponentially}: fast when small, then decelerating
+toward a plateau. Capturing this with a few interpretable parameters lets us
+compare tumors and therapies, test hypotheses, and --- ultimately --- forecast
+growth and treatment response.
+\vspace{4mm}
+
+\textbf{Goal.} Implement and compare five classical growth laws, with the
+\textcolor{tgorange}{\textbf{Gompertz model}} at the centre; add treatment
+terms; and evaluate them on real-parameter tumor data.
+}
+
+\block{The Gompertz model}{
+Two equivalent forms --- a carrying-capacity form and a decaying-rate form:
+\vspace{-4mm}
+\[
+\frac{dV}{dt}=r\,V\ln\!\frac{K}{V}
+\;\;\equiv\;\;
+\frac{dV}{dt}=a\,e^{-\beta t}V
+\]
+\[
+V(t)=V_0\exp\!\Big[\tfrac{a}{\beta}\big(1-e^{-\beta t}\big)\Big],\quad
+K=V_0e^{a/\beta}
+\]
+with $r=\beta$ and $a=\beta\ln(K/V_0)$. The specific growth rate falls
+\textbf{linearly in $\ln V$} (its signature), and growth peaks at $V=K/e$ ---
+earlier than the logistic's $K/2$, matching real tumors.
+\vspace{3mm}
+\begin{center}
+\includegraphics[width=0.98\linewidth]{mp1_gompertz_anatomy.png}
+\end{center}
+}
+
+\block{Five growth laws}{
+\begin{center}\small
+\begin{tabular}{@{}lll@{}}
+\toprule
+Model & ODE & Saturates? \\
+\midrule
+Exponential & $\dot V=aV$ & no \\
+Power law & $\dot V=aV^{\gamma}$ & no \\
+Logistic & $\dot V=aV(1-V/K)$ & yes \\
+\textbf{Gompertz} & $\dot V=rV\ln(K/V)$ & yes \\
+Von Bertalanffy & $\dot V=aV^{\gamma}-bV$ & yes \\
+\bottomrule
+\end{tabular}
+\end{center}
+\vspace{2mm}
+\begin{center}
+\includegraphics[width=0.98\linewidth]{mp1_model_zoo.png}
+\end{center}
+}
+
+% ============================ COLUMN 2 ============================
+\column{0.34}
+
+\block{Data}{
+Two experimental tumor lines --- murine \textbf{Lewis lung carcinoma} and a human
+\textbf{breast xenograft} --- with parameters and measurement-error model from
+Benzekry et al.\ (2014, \textit{PLoS Comput.\ Biol.}).
+\begin{center}
+\includegraphics[width=0.98\linewidth]{mp1_dataset_overview.png}
+\end{center}
+}
+
+\block{Fitting \& model ranking}{
+All models fitted by nonlinear least squares; ranked by \textbf{corrected Akaike
+weights} (which penalise extra parameters).
+\begin{center}
+\includegraphics[width=0.99\linewidth]{mp3_fits_breast_LM2.png}
+\end{center}
+\vspace{2mm}
+\begin{center}\small
+\begin{tabular}{@{}lrrr@{}}
+\multicolumn{4}{c}{\textbf{LM2-4 breast xenograft}}\\
+\toprule
+Model & $k$ & $\Delta$AICc & weight $w$ \\
+\midrule
+\textbf{Gompertz} & 2 & 0.0 & \textbf{0.88} \\
+Von Bertalanffy & 3 & 4.0 & 0.12 \\
+Power law & 2 & 61.1 & $\sim$0 \\
+Logistic & 2 & 81.7 & $\sim$0 \\
+Exponential & 1 & 135.6 & $\sim$0 \\
+\bottomrule
+\end{tabular}
+\end{center}
+\vspace{2mm}
+\coloredbox{\textbf{Gompertz is the best-supported model} on the breast line and
+ties the 3-parameter von Bertalanffy on the lung line ($\Delta$AICc $<2$) while
+using one fewer parameter --- so it wins on \textbf{parsimony}, matching the
+published real-data finding.}
+}
+
+% ============================ COLUMN 3 ============================
+\column{0.32}
+
+\block{What controls the tumor?}{
+Three sensitivity methods (local, one-at-a-time, global Sobol) agree: the growth
+rate $a$ and deceleration $\beta$ dominate; the initial volume $V_0$ barely
+matters.
+\begin{center}
+\includegraphics[width=0.82\linewidth]{mp3_sobol.png}
+\end{center}
+\vspace{-2mm}
+\coloredbox{First-order Sobol indices sum to only $\approx0.59$: about
+\textbf{40\% of the variance is the $a$--$\beta$ interaction}, because
+$K=V_0e^{a/\beta}$ couples them. This is why the parameters are hard to identify
+before the plateau is reached.}
+}
+
+\block{Treatment dynamics}{
+Chemotherapy (log-kill / Norton--Simon) and linear-quadratic radiotherapy layered
+on Gompertz growth reproduce clinical phenomena: \textbf{dose-dense} scheduling
+reaches a deeper nadir at equal total dose.
+\begin{center}
+\includegraphics[width=0.98\linewidth]{mp2_dose_intensity.png}
+\end{center}
+}
+
+\block{Conclusions}{
+\begin{itemize}
+\item \textbf{Gompertz} is the most parsimonious accurate description of
+decelerating tumor growth.
+\item Output is governed by the \textbf{coupled pair} $(a,\beta)$; $V_0$ is
+nearly irrelevant.
+\item \textbf{Limits:} phenomenological (no mechanism), weakly identifiable
+parameters, unphysical small-tumor limit.
+\item \textbf{Description $\neq$ prediction} --- best-fitting $\neq$
+best-forecasting. Predictive validation is the next step.
+\end{itemize}
+\vspace{2mm}
+{\small All code, data, and figures are open and reproducible (MIT licence).}
+}
+
+\end{columns}
+\end{document}

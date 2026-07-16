@@ -1,0 +1,40 @@
+cff-version: 1.2.0
+title: "Modeling Tumor Growth with the Gompertz Model"
+message: "If you use this software, please cite it as below."
+type: software
+authors:
+  - given-names: Alijawad
+    family-names: Peera
+    affiliation: "Gifted Independent Study"
+version: 1.0.0
+date-released: 2026-06-01
+license: MIT
+abstract: >
+  A toolkit for modeling solid-tumor volume dynamics with classical growth
+  laws (exponential, logistic, Gompertz, von Bertalanffy, power law), fitting
+  them to data, adding chemotherapy and radiotherapy dynamics, and performing
+  local and global (Sobol) parameter-sensitivity analysis. Developed for a
+  year-long independent study centred on the Gompertz model.
+references:
+  - type: article
+    authors:
+      - family-names: Benzekry
+        given-names: Sebastien
+      - family-names: Lamont
+        given-names: Clare
+      - family-names: Beheshti
+        given-names: Afshin
+      - family-names: Tracz
+        given-names: Amanda
+      - family-names: Ebos
+        given-names: John M. L.
+      - family-names: Hlatky
+        given-names: Lynn
+      - family-names: Hahnfeldt
+        given-names: Philip
+    title: "Classical Mathematical Models for Description and Prediction of Experimental Tumor Growth"
+    journal: "PLoS Computational Biology"
+    volume: 10
+    issue: 8
+    year: 2014
+    doi: 10.1371/journal.pcbi.1003800

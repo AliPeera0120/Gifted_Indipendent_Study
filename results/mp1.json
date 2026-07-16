@@ -1,0 +1,36 @@
+{
+  "gompertz_landmarks": {
+    "a": 0.7,
+    "beta": 0.08,
+    "r_equiv": 0.08,
+    "K": 6310.688108089024,
+    "V_inflection": 2321.572414611057,
+    "t_inflection_days": 27.11317125461904
+  },
+  "datasets": {
+    "LLC_lung": {
+      "n_animals": 20,
+      "n_obs": 360,
+      "day_range": [
+        5.0,
+        22.0
+      ],
+      "volume_range": [
+        7.254379584236715,
+        3891.5492536977154
+      ]
+    },
+    "breast_LM2": {
+      "n_animals": 34,
+      "n_obs": 374,
+      "day_range": [
+        18.0,
+        38.0
+      ],
+      "volume_range": [
+        87.08319861761166,
+        2115.1433753265164
+      ]
+    }
+  }
+}

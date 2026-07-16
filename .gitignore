@@ -1,0 +1,21 @@
+# Python
+__pycache__/
+*.py[cod]
+*.egg-info/
+.eggs/
+build/
+dist/
+.venv/
+venv/
+env/
+
+# Testing / caches
+.pytest_cache/
+.ipynb_checkpoints/
+.DS_Store
+
+# Keep figures/ and results/ tracked (they are project deliverables), but
+# ignore scratch outputs:
+scratch/
+*.tmp
+

@@ -1,0 +1,317 @@
+\documentclass[11pt]{article}
+\usepackage{tgstyle}
+\fancyhead[L]{\small\color{softgray} Modeling Tumor Growth with the Gompertz Model}
+\fancyhead[R]{\small\color{softgray} A.\ Peera}
+
+\begin{document}
+
+\tgheader{Modeling Tumor Growth with the Gompertz Model}
+{A Comparative and Sensitivity Study Against Classical Growth Laws}
+{Final Paper --- Gifted Independent Study, 2025--2026}
+
+\begin{abstract}
+\noindent
+Solid tumors grow sub-exponentially: fast when small, then decelerating toward
+a plateau. This paper studies how well classical mathematical models capture
+that behaviour, with a focus on the \emph{Gompertz} model. I implement five
+growth laws --- exponential, power-law, logistic, Gompertz, and von Bertalanffy
+--- as a documented, unit-tested Python toolkit; extend the Gompertz law with
+chemotherapy and radiotherapy terms; and calibrate every model to two
+experimental tumor lines (murine Lewis lung carcinoma and a human breast
+xenograft) whose parameters and error model are taken from Benzekry et al.\
+(2014). Ranked by corrected Akaike weights, the Gompertz model is the single
+best-supported description of the breast line ($w=0.88$) and is statistically
+tied with the three-parameter von Bertalanffy model on the lung line
+($\Delta$AICc $=1.0$) while using one fewer parameter --- so it is preferred on
+parsimony, reproducing the published real-data conclusion. A three-method sensitivity analysis (local,
+one-at-a-time, and variance-based Sobol) shows the tumor burden is governed by
+the growth parameter $a$ and the deceleration parameter $\beta$, that these two
+interact strongly (about $40\%$ of output variance is interaction), and that the
+initial volume is nearly irrelevant. I discuss the model's strengths, its
+identifiability and mechanistic limitations, the crucial gap between description
+and prediction, and the value of such models to the biomedical field. All code,
+data, and figures are openly available and fully reproducible.
+\end{abstract}
+
+\section{Introduction}
+Cancer is defined by unchecked proliferation, yet the \emph{aggregate} growth of
+a tumor is strikingly regular: volume-versus-time curves rise steeply, bend
+over, and approach a plateau, across many tumor types and hosts
+\cite{laird1964,norton1988}. That regularity invites mathematical modelling. A
+growth model reduces a complex biological process to a few interpretable
+parameters, enables counterfactual reasoning, and --- most valuably --- supports
+forecasting and the rational design of therapy.
+
+The purpose of this project was to investigate how mathematical models predict
+the growth and spread of tumors, centring on the Gompertz model, and to study
+through simulation how changing conditions change growth. This paper synthesises
+a year of work into four contributions: (i) a clean, tested implementation of
+five classical growth models and two therapy modalities; (ii) a calibration and
+penalised model comparison on real-parameter data; (iii) a thorough local and
+global sensitivity analysis of the Gompertz model; and (iv) a candid appraisal
+of what these models can and cannot do.
+
+\section{Mathematical models}
+Let $V(t)$ be tumor volume (mm$^3$) with $V_0=V(0)$. The five laws are
+summarised in Table~\ref{tab:models} and compared in Figure~\ref{fig:zoo}.
+The exponential model $\dot V=aV$ captures only the earliest avascular phase.
+The power law $\dot V=aV^{\gamma}$ interpolates toward surface-limited growth at
+$\gamma=2/3$. The logistic $\dot V=aV(1-V/K)$ introduces a carrying capacity but
+inflects at $K/2$, too late for real tumors. The von Bertalanffy law
+$\dot V=aV^{\gamma}-bV$ balances a surface-proportional gain against a
+volume-proportional loss.
+
+\begin{table}[h]
+\centering
+\caption{The five classical growth laws.}
+\label{tab:models}
+\begin{tabular}{@{}llll@{}}
+\toprule
+Model & ODE & Saturates? & Parameters \\
+\midrule
+Exponential & $\dot V = aV$ & no & $a$ \\
+Power law & $\dot V = aV^{\gamma}$ & no ($\gamma\le1$) & $a,\gamma$ \\
+Logistic & $\dot V = aV(1-V/K)$ & yes & $a,K$ \\
+Gompertz & $\dot V = a\,\ee^{-\beta t}V = rV\ln(K/V)$ & yes & $a,\beta$ \\
+Von Bertalanffy & $\dot V = aV^{\gamma}-bV$ & yes & $a,b,\gamma$ \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\begin{figure}[h]
+\centering
+\includegraphics[width=\textwidth]{mp1_model_zoo.png}
+\caption{The five laws integrated from $V_0=1\mm$, on linear (left) and
+logarithmic (right) scales.}
+\label{fig:zoo}
+\end{figure}
+
+\subsection{The Gompertz model}
+Introduced by Gompertz in 1825 for human mortality \cite{gompertz1825} and
+adapted to tumors by Laird \cite{laird1964}, the model has two equivalent forms.
+The carrying-capacity form
+\begin{equation}
+\dd{V}{t}=r\,V\ln\!\left(\frac{K}{V}\right)
+\label{eq:grk}
+\end{equation}
+states that the specific growth rate falls linearly in $\ln V$. The
+time-decaying-rate form $\dot V=a\,\ee^{-\beta t}V$ integrates to
+\begin{equation}
+V(t)=V_0\exp\!\left[\frac{a}{\beta}\big(1-\ee^{-\beta t}\big)\right],\qquad
+K=V_0\,\ee^{a/\beta}.
+\label{eq:gsol}
+\end{equation}
+The two are identical under $r=\beta$ and $a=\beta\ln(K/V_0)$ (proved in the
+MP1 report and unit-tested in the code). The growth rate is maximal at the
+inflection volume $K/\ee\approx0.37K$ --- earlier than the logistic's $K/2$,
+matching real tumors (Figure~\ref{fig:anatomy}).
+
+\begin{figure}[h]
+\centering
+\includegraphics[width=\textwidth]{mp1_gompertz_anatomy.png}
+\caption{Left: a Gompertz trajectory with carrying capacity $K$ and inflection
+$K/\ee$. Right: the Gompertz signature --- specific growth rate linear in
+$\ln V$.}
+\label{fig:anatomy}
+\end{figure}
+
+\subsection{Adding therapy}
+To study treatment I append cell-kill terms to the Gompertz law
+(Eq.~\ref{eq:grk}). Chemotherapy enters as $-k\,C(t)\,V$ (log-kill
+\cite{skipper1964}) or $-k\,C(t)\,rV\ln(K/V)$ (Norton--Simon
+\cite{nortonsimon1977}), where $C(t)$ is a one-compartment concentration.
+Radiotherapy multiplies the volume by the linear-quadratic survival fraction
+$\mathrm{SF}(d)=\exp[-(\alpha d+\beta_{\mathrm{LQ}}d^2)]$ at each scheduled
+fraction, with Gompertz regrowth in between \cite{hall2018}.
+
+\section{Data and methods}
+\subsection{Data}
+All calibration uses the two tumor lines of Benzekry et al.\
+\cite{benzekry2014}: a murine \textbf{Lewis lung carcinoma} and a human
+\textbf{LM2-4 breast} xenograft, caliper-measured over roughly three weeks.
+Because the raw per-animal series are published only as figures, the datasets
+used here are reconstructed from that paper's real published median Gompertz
+parameters, inter-animal variability, and measurement-error model
+$\sigma(V)=V_\sigma\max(V,83)^{0.84}$; full provenance is in the repository.
+Figure~\ref{fig:data} shows both.
+
+\begin{figure}[h]
+\centering
+\includegraphics[width=\textwidth]{mp1_dataset_overview.png}
+\caption{The two population datasets (grey: animals; orange: mean).}
+\label{fig:data}
+\end{figure}
+
+\subsection{Calibration and ranking}
+Each model is fitted by nonlinear least squares to the log-volume of the
+per-day population mean, with $V_0=1\mm$ fixed. Models are ranked by the
+small-sample corrected AIC and its Akaike weights $w_i$, which penalise extra
+parameters and estimate the probability that each model is best of the set
+\cite{burnham2002}.
+
+\subsection{Sensitivity analysis}
+I quantify parameter influence three ways: normalised local sensitivities
+$S_p=\partial\ln V/\partial\ln p$; one-at-a-time sweeps; and variance-based
+Sobol first-order ($S_1$) and total-order ($S_T$) indices, using Saltelli
+sampling and the Jansen estimator \cite{sobol2001,saltelli2010} implemented from
+scratch.
+
+\section{Results}
+\subsection{Calibration recovers the truth; Gompertz wins on parsimony}
+Figure~\ref{fig:fits} and Table~\ref{tab:aic} give the fits and ranking. On the
+breast line the Gompertz model is the single best-supported model ($w=0.88$); on
+the lung line von Bertalanffy attains the lowest AICc but by only
+$\Delta=1.0$ --- inside the band of statistical equivalence --- while spending an
+extra parameter, so Gompertz is preferred on parsimony. The fitted Gompertz
+parameters recover the generating medians to within a few percent, validating
+the pipeline. Because the data are Gompertz-derived, this is partly by
+construction; the honest content of the comparison is that it (i) validates
+parameter recovery, (ii) shows von Bertalanffy and the power law can partly
+mimic Gompertzian data while the exponential and logistic cannot, and (iii)
+matches the ranking Benzekry et al.\ obtained on genuine raw measurements.
+
+\begin{figure}[h]
+\centering
+\includegraphics[width=\textwidth]{mp3_fits_LLC_lung.png}
+\caption{Five models fitted to the Lewis lung line (linear and log scales).}
+\label{fig:fits}
+\end{figure}
+
+\begin{table}[h]
+\centering
+\caption{Model ranking by corrected AIC (best first). $k$ free parameters,
+RMSE in mm$^3$, $\Delta$AICc vs.\ best, Akaike weight $w$.}
+\label{tab:aic}
+\begin{minipage}{0.49\textwidth}\centering
+{\small\textbf{Lewis lung carcinoma}}\\[2pt]
+\begin{tabular}{@{}lrrrr@{}}
+\toprule
+Model & $k$ & RMSE & $\Delta$AICc & $w$ \\
+\midrule
+Von Bertalanffy & 3 & 4.4 & 0.0 & 0.625 \\
+Gompertz & 2 & 4.9 & 1.0 & \textbf{0.375} \\
+Power law & 2 & 70.2 & 96.9 & $\sim\!0$ \\
+Logistic & 2 & 219.6 & 138.0 & $\sim\!0$ \\
+Exponential & 1 & 1523.2 & 205.1 & $\sim\!0$ \\
+\bottomrule
+\end{tabular}
+\end{minipage}\hfill
+\begin{minipage}{0.49\textwidth}\centering
+{\small\textbf{LM2-4 breast}}\\[2pt]
+\begin{tabular}{@{}lrrrr@{}}
+\toprule
+Model & $k$ & RMSE & $\Delta$AICc & $w$ \\
+\midrule
+Gompertz & 2 & 3.1 & 0.0 & \textbf{0.880} \\
+Von Bertalanffy & 3 & 3.1 & 4.0 & 0.120 \\
+Power law & 2 & 49.2 & 61.1 & $\sim\!0$ \\
+Logistic & 2 & 125.3 & 81.7 & $\sim\!0$ \\
+Exponential & 1 & 1667.0 & 135.6 & $\sim\!0$ \\
+\bottomrule
+\end{tabular}
+\end{minipage}
+\end{table}
+
+\subsection{The output is governed by $a$ and $\beta$, which interact}
+Local sensitivities (Figure~\ref{fig:sens}, left) show volume is increasingly
+sensitive to $a$ (elasticity $\approx+7.5$ at day 20) and negatively sensitive
+to $\beta$ ($\approx-4.4$), while the dependence on $V_0$ decays to nearly zero
+--- the tumor forgets its starting size. The global Sobol analysis
+(Figure~\ref{fig:sens}, right) confirms this over a $\pm30\%$ parameter box:
+$a$ and $\beta$ dominate the day-20 variance ($S_T=0.77$ and $0.61$), $V_0$ is
+negligible ($S_T=0.10$), and the first-order indices sum to only $\approx0.59$,
+so about $40\%$ of the variance is the $a$--$\beta$ interaction. This interaction
+is inevitable because $K=V_0\ee^{a/\beta}$ couples the two parameters, and it is
+the root of the identifiability problem discussed below.
+
+\begin{figure}[h]
+\centering
+\begin{subfigure}{0.54\textwidth}\centering
+\includegraphics[width=\textwidth]{mp3_local_sensitivity.png}
+\caption{Local normalised sensitivities.}
+\end{subfigure}\hfill
+\begin{subfigure}{0.44\textwidth}\centering
+\includegraphics[width=\textwidth]{mp3_sobol.png}
+\caption{Global Sobol indices.}
+\end{subfigure}
+\caption{Sensitivity of the Gompertz output. Both methods rank
+$a>\beta\gg V_0$; the $S_T$--$S_1$ gap reveals a strong $a$--$\beta$ interaction.}
+\label{fig:sens}
+\end{figure}
+
+\subsection{Therapy: schedule and fractionation matter}
+Layering treatment on the Gompertz law reproduces textbook clinical phenomena
+(Figure~\ref{fig:treat}). At fixed total dose, denser chemotherapy scheduling
+reaches a deeper nadir and delays regrowth (the dose-dense rationale), and the
+Norton--Simon hypothesis predicts fading efficacy for bulky, near-plateau
+tumors. Under the linear-quadratic model, larger radiation fractions deliver
+disproportionately more cell-kill per gray (higher biologically effective dose).
+
+\begin{figure}[h]
+\centering
+\begin{subfigure}{0.5\textwidth}\centering
+\includegraphics[width=\textwidth]{mp2_dose_intensity.png}
+\caption{Chemotherapy dose intensity.}
+\end{subfigure}\hfill
+\begin{subfigure}{0.5\textwidth}\centering
+\includegraphics[width=\textwidth]{mp2_radiotherapy.png}
+\caption{Fractionated radiotherapy (LQ).}
+\end{subfigure}
+\caption{Treatment simulations on the Gompertz baseline.}
+\label{fig:treat}
+\end{figure}
+
+\section{Discussion}
+\subsection{What the Gompertz model does well}
+Two parameters reproduce the entire decelerating growth curve, the model wins or
+ties a complexity-penalised comparison, its parameters are biologically
+interpretable, it is analytically tractable (closed form, explicit $K$,
+invertible time-to-volume), and it has a sixty-year empirical record. These are
+exactly the properties that make it the default phenomenological tumor model.
+
+\subsection{Limitations}
+The model is \emph{phenomenological}: it fits the curve without representing
+vasculature, hypoxia, the cell cycle, or immunity, so it cannot explain why its
+parameters take the values they do. Its parameters are only weakly
+\emph{identifiable} when data do not reach the plateau, because outcomes depend
+mainly on the ratio $a/\beta$ (the strong Sobol interaction). Its small-volume
+limit is unphysical (specific growth rate $\to\infty$ as $V\to0$). And it is
+deterministic and non-spatial, ignoring stochasticity and heterogeneity.
+
+\subsection{Description is not prediction}
+A central lesson --- emphasised by Benzekry et al.\ \cite{benzekry2014} --- is
+that the best-\emph{fitting} model need not be the best-\emph{predicting} one:
+highly flexible models can fit past data yet extrapolate poorly. A parsimonious
+model such as Gompertz, especially when informed by population-level priors,
+often forecasts better than a more flexible competitor. Any clinical use of
+these models must be validated on \emph{prediction}, not description.
+
+\subsection{Value to the biomedical field}
+Even a phenomenological model is useful. It provides a compact language for
+comparing tumors and therapies, quantitative hypotheses (the dose-dense and
+fractionation results above) that can be tested experimentally, a scaffold onto
+which mechanistic detail (angiogenesis, immunity, resistance) can be added, and
+--- with predictive validation --- a route to individualised forecasting of
+growth and treatment response. Modelling does not replace experiment; it makes
+experiments sharper and therapies more rational.
+
+\section{Conclusion}
+Across five models, two tumor lines, and three sensitivity methods, the Gompertz
+model stands out as the most parsimonious accurate description of decelerating
+tumor growth. Its behaviour is controlled by the coupled pair $(a,\beta)$, its
+main weaknesses are its phenomenological nature and parameter near-degeneracy,
+and its real promise lies in prediction rather than mere description. The
+complete, reproducible toolkit developed here --- models, therapy, fitting, and
+sensitivity analysis --- is a foundation for that further, mechanistic and
+predictive, work.
+
+\section*{Reproducibility}
+\addcontentsline{toc}{section}{Reproducibility}
+All models, data-generation, fitting, and sensitivity code, the 19-test suite,
+and the scripts that regenerate every figure in this paper are openly available
+in the project repository under an MIT licence.
+
+\bibliographystyle{plain}
+\bibliography{references}
+
+\end{document}

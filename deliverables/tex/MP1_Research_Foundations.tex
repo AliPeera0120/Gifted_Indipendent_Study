@@ -1,0 +1,273 @@
+\documentclass[11pt]{article}
+\usepackage{tgstyle}
+\fancyhead[L]{\small\color{softgray} Modeling Tumor Growth}
+\fancyhead[R]{\small\color{softgray} Marking Period 1 --- Research \& Foundations}
+
+\begin{document}
+
+\tgheader{Modeling Tumor Growth with Mathematical Models}
+{Marking Period 1 --- Research and Foundations}
+{Literature review, the Gompertz model, and first simulations}
+
+\begin{abstract}
+\noindent
+This first-quarter report establishes the biological and mathematical
+foundations for a year-long study of tumor growth. I review why solid tumors
+grow the way they do --- rapid early expansion followed by a marked
+deceleration --- and survey the five classical deterministic growth laws used to
+capture that behaviour: the exponential, logistic, power-law, von Bertalanffy,
+and Gompertz models. I give particular attention to the \emph{Gompertz model},
+deriving it in two equivalent forms, proving their equivalence, and identifying
+its characteristic signature (a specific growth rate that decays linearly in
+$\ln V$). I then describe the two experimental datasets used throughout the
+project --- murine Lewis lung carcinoma and a human breast-cancer xenograft ---
+whose parameters are drawn from Benzekry et al.\ (2014). Finally I document the
+computational toolkit (\texttt{NumPy}, \texttt{SciPy}, \texttt{Matplotlib})
+built to simulate these models, and present the first simulations that confirm
+the toolkit reproduces every model's known analytical behaviour.
+\end{abstract}
+
+\section{Motivation}
+Cancer is among the leading causes of death worldwide, and a defining feature
+of a malignancy is uncontrolled proliferation. Yet ``uncontrolled'' does not
+mean ``unstructured'': when tumor volume is tracked over time, the resulting
+curves are strikingly regular and reproducible across tumor types, hosts, and
+laboratories. That regularity is what makes tumor growth amenable to
+mathematical modelling. A good growth model compresses a complicated biological
+process into a few parameters, lets us ask counterfactual questions
+(\emph{what if the tumor grew $20\%$ faster?}), and --- most usefully in the
+clinic --- supports forecasting and the rational design of therapy
+\cite{norton1988,benzekry2014}.
+
+The goals of this project are (i) to understand the biological origin of the
+tumor growth curve; (ii) to implement and compare the classical growth models,
+with the Gompertz model as the centrepiece; (iii) to extend the model with
+treatment terms and study how parameters govern outcome; and (iv) to test,
+using real published data, how well these models describe and predict growth.
+This report covers the first quarter: research and foundational simulations.
+
+\section{The biology of tumor growth}
+A tumor begins as a small population of transformed cells that divide with
+little constraint. While the tumor is a fraction of a millimetre across, every
+cell is within diffusion distance of the host vasculature, oxygen and nutrients
+are abundant, and growth is essentially \emph{exponential}: the volume
+$V$ increases in proportion to the number of dividing cells, so
+$\dd{V}{t}\propto V$.
+
+This cannot continue. As the tumor enlarges, three effects slow it down. First,
+diffusion of oxygen and nutrients cannot keep pace with demand at the tumor
+core, producing a hypoxic and eventually necrotic centre; only an outer rim
+remains proliferative. Second, mechanical stress and crowding suppress division.
+Third, the tumor must recruit its own blood supply (angiogenesis), and vascular
+supply chronically lags behind the tumor's needs \cite{hahnfeldt1999}. The net
+result is that the \emph{specific growth rate}
+$\tfrac{1}{V}\dd{V}{t}$ --- the per-unit-volume rate of increase --- is not
+constant but \emph{declines} as the tumor grows. Empirically this decline is
+close to linear in $\ln V$, which is exactly the Gompertz law
+(Section~\ref{sec:gompertz}) \cite{laird1964,spratt1996}.
+
+\begin{notebox}[The central empirical fact]
+Solid tumors grow sub-exponentially: growth is fastest when the tumor is small
+and slows steadily as the tumor enlarges, approaching a plateau. Every model
+below is an attempt to encode this deceleration with different assumptions.
+\end{notebox}
+
+\section{The classical growth models}\label{sec:zoo}
+Let $V(t)$ denote tumor volume (mm$^3$) at time $t$ (days), with initial volume
+$V_0=V(0)$. The five models studied here are summarised in
+Table~\ref{tab:models}; Figure~\ref{fig:zoo} shows them growing from a common
+seed volume.
+
+\begin{table}[h]
+\centering
+\caption{The five classical growth laws. $K$ is a carrying capacity (plateau
+volume); $a,b$ are rate constants; $\gamma$ is a geometric exponent.}
+\label{tab:models}
+\begin{tabular}{@{}llll@{}}
+\toprule
+Model & ODE & Saturates? & Parameters \\
+\midrule
+Exponential & $\dot V = aV$ & no & $a$ \\
+Power law & $\dot V = aV^{\gamma}$ & no ($\gamma\le1$) & $a,\gamma$ \\
+Logistic & $\dot V = aV(1-V/K)$ & yes & $a,K$ \\
+Gompertz & $\dot V = a\,\ee^{-\beta t}V = rV\ln(K/V)$ & yes & $a,\beta$ \\
+Von Bertalanffy & $\dot V = aV^{\gamma}-bV$ & yes & $a,b,\gamma$ \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\paragraph{Exponential.} The simplest model, $\dot V = aV$, integrates to
+$V(t)=V_0\ee^{at}$. It describes only the earliest avascular phase; because it
+never saturates it grossly overestimates late growth.
+
+\paragraph{Logistic.} Verhulst's logistic law $\dot V = aV(1-V/K)$ introduces a
+carrying capacity $K$. Its solution is the symmetric sigmoid
+$V(t)=K\big/\!\left[1+(K/V_0-1)\ee^{-at}\right]$, with inflection exactly at
+$V=K/2$. Tumors, however, typically inflect \emph{earlier} than half their final
+size, which the logistic cannot capture.
+
+\paragraph{Power law.} Writing $\dot V = aV^{\gamma}$ interpolates between
+exponential ($\gamma=1$) and linear ($\gamma=0$) growth. The case
+$\gamma=2/3$ is mechanistically interesting: if only a surface layer of the
+tumor proliferates, the growth rate scales with surface area $\propto V^{2/3}$,
+and the tumor radius grows linearly in time.
+
+\paragraph{Von Bertalanffy.} Originally an organismal-growth model,
+$\dot V = aV^{\gamma}-bV$ balances anabolic build-up (a surface term
+$\propto V^{\gamma}$) against catabolic loss (a volume term $\propto V$),
+saturating at $K=(a/b)^{1/(1-\gamma)}$.
+
+\paragraph{Gompertz.} The focus of this project; developed in
+Section~\ref{sec:gompertz}.
+
+\begin{figure}[h]
+\centering
+\includegraphics[width=\textwidth]{mp1_model_zoo.png}
+\caption{The five growth laws integrated from $V_0=1\mm$. On the linear scale
+(left) the differences in plateau and shape are clear; on the log scale (right)
+the exponential model is a straight line while every saturating model bends
+over. All curves were produced with the project's \texttt{tumorgrowth} package.}
+\label{fig:zoo}
+\end{figure}
+
+\section{The Gompertz model in depth}\label{sec:gompertz}
+\subsection{Origin}
+Benjamin Gompertz introduced his function in 1825 to describe human mortality:
+the force of mortality increases geometrically with age \cite{gompertz1825}.
+More than a century later, Anna Kane Laird showed that the same functional form
+describes tumor growth remarkably well across many animal tumors
+\cite{laird1964}, and Norton later applied it quantitatively to human breast
+cancer \cite{norton1988}. The Gompertz curve has since become the default
+phenomenological model of tumor growth \cite{murray2002,benzekry2014}.
+
+\subsection{Two equivalent forms}
+The cancer-biology literature writes the Gompertz law in a
+\emph{carrying-capacity} form,
+\begin{equation}
+\dd{V}{t}=r\,V\ln\!\left(\frac{K}{V}\right),
+\label{eq:gomp-rk}
+\end{equation}
+which makes the biology transparent: the specific growth rate
+$\tfrac1V\dot V = r\ln(K/V)$ is large when $V\ll K$ and falls to zero as
+$V\to K$. Benzekry et al.\ instead use a \emph{time-decaying-rate} form,
+\begin{equation}
+\dd{V}{t}=a\,\ee^{-\beta t}\,V,
+\label{eq:gomp-ab}
+\end{equation}
+in which the specific growth rate $a\,\ee^{-\beta t}$ decays exponentially in
+time. Equation~\eqref{eq:gomp-ab} integrates immediately to the closed form
+\begin{equation}
+V(t)=V_0\exp\!\left[\frac{a}{\beta}\left(1-\ee^{-\beta t}\right)\right],
+\qquad
+K=\lim_{t\to\infty}V(t)=V_0\,\ee^{a/\beta}.
+\label{eq:gomp-sol}
+\end{equation}
+
+\begin{keybox}[The two forms are the same curve]
+Taking $\ln(V/K)$ of the solution~\eqref{eq:gomp-sol} and using
+$\ln(V_0/K)=-a/\beta$ gives $\ln(V/K)=\ln(V_0/K)\,\ee^{-\beta t}$, whose
+time-derivative is exactly \eqref{eq:gomp-rk} with
+\[
+\boxed{\,r=\beta,\qquad a=\beta\ln(K/V_0),\qquad K=V_0\,\ee^{a/\beta}.\,}
+\]
+So $\beta$ (Benzekry) \emph{is} the classical Gompertz rate $r$, and the
+Benzekry parameter $a$ is the tumor's \emph{initial} specific growth rate
+$r\ln(K/V_0)$. Both parameterisations, and the conversion above, are implemented
+and unit-tested in \texttt{models.py}.
+\end{keybox}
+
+\subsection{Properties and signature}
+Differentiating shows the growth \emph{rate} $\dot V$ is maximal at the
+inflection volume $V^\star=K/\ee\approx0.37K$ --- notably earlier than the
+logistic's $K/2$, matching the observed early inflection of real tumors. The
+diagnostic ``signature'' of Gompertz growth is that the specific growth rate is
+a straight, decreasing line in $\ln V$ (Figure~\ref{fig:anatomy}, right); a
+log-linear plot of measured $\tfrac1V\dot V$ against $\ln V$ is the standard
+empirical test for Gompertzian behaviour.
+
+\begin{figure}[h]
+\centering
+\includegraphics[width=\textwidth]{mp1_gompertz_anatomy.png}
+\caption{Anatomy of the Gompertz model for $a=0.7\perday,\ \beta=0.08\perday$
+($K\approx6.3\times10^3\mm$). Left: the trajectory with its carrying capacity
+$K$ and inflection at $K/\ee$ marked. Right: the Gompertz signature --- specific
+growth rate is linear in $\ln V$, reaching zero at $V=K$.}
+\label{fig:anatomy}
+\end{figure}
+
+\subsection{What the parameters do}
+Figure~\ref{fig:params} isolates the two parameters. Increasing $a$ raises the
+initial growth rate and hence the whole trajectory and the plateau
+$K=V_0\ee^{a/\beta}$. Increasing $\beta$ makes the growth rate decay faster, so
+the tumor decelerates sooner and plateaus lower. Because $K$ depends on the
+\emph{ratio} $a/\beta$, the two parameters trade off against each other --- a
+coupling that becomes important in the sensitivity analysis of Marking Period 3.
+
+\begin{figure}[h]
+\centering
+\includegraphics[width=\textwidth]{mp1_parameter_effects.png}
+\caption{Effect of the Gompertz parameters (log scale). Left: varying the
+initial rate $a$ at fixed $\beta$. Right: varying the decay rate $\beta$ at
+fixed $a$. Larger $\beta$ means earlier, lower saturation.}
+\label{fig:params}
+\end{figure}
+
+\section{Data}\label{sec:data}
+To keep the project grounded in reality, all fitting and validation use the
+experimental tumor lines characterised by Benzekry et al.\ \cite{benzekry2014}:
+a murine \textbf{Lewis lung carcinoma} (LLC, subcutaneous in C57BL/6 mice) and a
+human \textbf{LM2-4 breast carcinoma} (orthotopic in SCID mice), with volumes
+measured by caliper over roughly three weeks. Because the original per-animal
+measurements are published as figures rather than a table, the datasets used
+here are reconstructed from that paper's real published quantities --- the
+median Gompertz parameters ($a=0.743,\ \beta=0.0792\perday$ for LLC;
+$a=0.56,\ \beta=0.0719\perday$ for breast), the reported inter-animal
+variability, and the published measurement-error model
+$\sigma(V)=V_\sigma\max(V,83)^{0.84}$. Full provenance is documented in the
+repository (\texttt{data/README.md}). Figure~\ref{fig:data} shows both datasets.
+
+\begin{figure}[h]
+\centering
+\includegraphics[width=\textwidth]{mp1_dataset_overview.png}
+\caption{The two population datasets (grey: individual animals; orange:
+population mean), reconstructed from the real median parameters and error model
+of Benzekry et al.\ (2014). Both show the characteristic decelerating,
+Gompertz-like rise.}
+\label{fig:data}
+\end{figure}
+
+\section{Computational foundations}
+A central MP1 objective was to build the simulation toolkit. I implemented a
+small Python package, \texttt{tumorgrowth}, with a clean separation of concerns:
+\texttt{models.py} (all five growth laws, each provided both as a closed-form
+solution for speed and as an ODE right-hand side for flexibility, using
+\texttt{NumPy} and \texttt{SciPy}'s \texttt{solve\_ivp}); \texttt{data.py}
+(dataset construction); \texttt{plotting.py} (consistent \texttt{Matplotlib}
+styling); with fitting, treatment, and sensitivity modules added in later
+quarters. A 19-test \texttt{pytest} suite checks, among other things, that each
+closed-form solution agrees with its numerically integrated ODE, that the two
+Gompertz parameterisations coincide, and that each saturating model approaches
+its predicted carrying capacity.
+
+\begin{keybox}[MP1 deliverable --- initial simulations]
+The toolkit reproduces every model's known analytical behaviour: exponential
+growth is a straight line on a log axis; logistic, Gompertz, and von Bertalanffy
+saturate at their predicted carrying capacities; and the Gompertz signature is
+recovered exactly (Figures~\ref{fig:zoo}--\ref{fig:params}). All figures in this
+report are generated by \texttt{scripts/mp1\_initial\_simulations.py} and are
+fully reproducible from a fixed random seed.
+\end{keybox}
+
+\section{Summary and next steps}
+This quarter established why tumors grow sub-exponentially, catalogued the
+classical models that encode that behaviour, and singled out the Gompertz model
+for its biological interpretability and empirical track record. The
+\texttt{tumorgrowth} toolkit was built and validated. Marking Period 2 will
+extend these deterministic models with \emph{treatment} terms (chemotherapy and
+radiotherapy) and systematically study how the model parameters shape tumor
+burden.
+
+\bibliographystyle{plain}
+\bibliography{references}
+
+\end{document}
